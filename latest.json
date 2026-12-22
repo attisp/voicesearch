@@ -1,0 +1,7 @@
+{
+  "version": "0.3.0",
+  "requires_shell": 1,
+  "notes": "The app can now update itself: new versions download on their own, and one click restarts into them.",
+  "sha256": "4594a27948bf5f8ec30b035899841c41ceb27521669e7f77fb5dc55febc535f7",
+  "content": "1d0ee24c58ca7885411dbc518a9002f115f2ff1aa0d97ca0307bb92c7948cb61"
+}
