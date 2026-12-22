@@ -76,7 +76,8 @@ def fake_windows(tmp_path, monkeypatch):
 
     ole32 = types.SimpleNamespace(CoInitializeEx=co_initialize_ex, CoUninitialize=co_uninitialize)
     monkeypatch.setattr(recorder, "ctypes", types.SimpleNamespace(windll=types.SimpleNamespace(ole32=ole32)))
-    monkeypatch.setattr(recorder, "_on_windows", lambda: True)
+    # Only the recorder should think so: the rest of Python must keep knowing the real system.
+    monkeypatch.setattr(recorder, "sys", types.SimpleNamespace(platform="win32"))
 
     pkg = tmp_path / "fakesc" / "soundcard"
     pkg.mkdir(parents=True)
