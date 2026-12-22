@@ -1,0 +1,22 @@
+# Install with:  python install.py   (it also adds faster-whisper and the optional
+# speech detector in a way that works on brand-new Python versions; see install.py)
+
+numpy
+soundfile>=0.12      # writes Opus files (bundles libsndfile)
+sounddevice          # microphone access
+soundcard            # records what the computer plays (calls, videos)
+flask                # local search page
+
+# What faster-whisper (local Whisper transcription) needs, minus onnxruntime, which it
+# only uses for an optional filter this app turns off. Keep these limits in step with
+# faster-whisper's own (tests/test_dependencies.py checks): tokenizers 1.x breaks it.
+ctranslate2>=4.0,<5
+huggingface-hub>=0.21
+tokenizers>=0.13,<1
+tqdm
+av>=11,<19           # audio decoding; 19.x breaks faster-whisper
+
+# Desktop app (window + tray icon)
+pywebview>=5         # app window using the system's web view
+pystray              # tray / menu-bar icon
+pillow               # draws the icons

@@ -1,0 +1,114 @@
+# Builds the Windows and Mac apps on GitHub's computers.
+# Runs on every push to main, or by hand from the Actions tab ("Run workflow").
+# Download the results from the run's "Artifacts" section. Pushing a tag like v0.1.0
+# also attaches them to a GitHub Release.
+#
+# When everything passes on both systems and voicesearch/version.txt was raised, the "publish"
+# job puts the new code on the "updates" branch. Installed copies of the app check that branch
+# every 10 minutes and update themselves (see bootstrap.py and voicesearch/updater.py).
+name: Build apps
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}   # one at a time, so updates can't be published out of order
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: VoiceSearch-Windows
+          - os: macos-latest          # Apple silicon (M1 and newer)
+            artifact: VoiceSearch-Mac
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write   # to attach files to a release
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install
+        run: |
+          python install.py --build
+          pip install pytest
+
+      - name: Test
+        run: python -m pytest -q tests
+
+      - name: Build
+        run: pyinstaller VoiceSearch.spec --noconfirm
+
+      - name: Check that the built app starts (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $p = Start-Process dist/VoiceSearch/VoiceSearch.exe -ArgumentList '--data-dir','smoke','search','hello' -Wait -PassThru
+          exit $p.ExitCode
+
+      - name: Check that the built app starts (Mac)
+        if: runner.os == 'macOS'
+        run: dist/VoiceSearch.app/Contents/MacOS/VoiceSearch --data-dir smoke search hello
+
+      - name: Zip (Windows)
+        if: runner.os == 'Windows'
+        run: Compress-Archive -Path dist/VoiceSearch -DestinationPath ${{ matrix.artifact }}.zip
+
+      - name: Zip (Mac)
+        if: runner.os == 'macOS'
+        run: ditto -c -k --keepParent dist/VoiceSearch.app ${{ matrix.artifact }}.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}.zip
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}.zip
+
+  publish:
+    name: Publish live update
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # to push to the "updates" branch
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch what is published now
+        run: |
+          if git fetch --depth 1 origin updates; then
+            git worktree add --detach published FETCH_HEAD
+            git -C published switch -c updates
+          else
+            git worktree add --orphan -b updates published
+          fi
+
+      - name: Make the update
+        run: python make_update.py published --previous published/latest.json
+
+      - name: Publish
+        working-directory: published
+        run: |
+          git add -A
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "Update $(python -c 'import json; print(json.load(open("latest.json"))["version"])')"
+          git push origin updates

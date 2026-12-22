@@ -1,0 +1,1 @@
+The app can now update itself: new versions download on their own, and one click restarts into them.

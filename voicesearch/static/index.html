@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceSearch</title>
+<style>
+  :root { color-scheme: light dark;
+    --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --line: #e3e3e0;
+    --accent: #2f6fde; --rec: #d93025; --mark: #fff1a8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --card: #1f1f22; --text: #ececee; --muted: #9a9aa0; --line: #2e2e33;
+            --accent: #6d9cff; --rec: #ff5a4f; --mark: #5c4d00; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--text); padding-bottom: 110px; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg);
+           border-bottom: 1px solid var(--line); }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 14px 20px; }
+  .top { display: flex; align-items: center; gap: 14px; }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: -0.01em; }
+  .spacer { flex: 1; }
+  #rec { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line);
+         background: var(--card); color: var(--text); border-radius: 999px; padding: 6px 14px 6px 10px;
+         font: inherit; cursor: pointer; }
+  #rec:disabled { opacity: .5; cursor: default; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+  #rec.on .dot { background: var(--rec); }
+  #rec.on.speaking .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--rec) 30%, transparent); }
+  .meter { width: 60px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .meter > div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+  .searchrow { display: flex; gap: 8px; margin-top: 12px; }
+  #q { flex: 1; font: inherit; font-size: 17px; padding: 10px 14px; border-radius: 10px;
+       border: 1px solid var(--line); background: var(--card); color: var(--text); outline: none; }
+  #q:focus { border-color: var(--accent); }
+  select { font: inherit; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+           background: var(--card); color: var(--text); }
+  #status { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 20px; }
+  #sources { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 13px; }
+  #sources[hidden] { display: none; }
+  .src { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--card);
+         color: var(--muted); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+  .src.on { color: var(--text); border-color: var(--accent); }
+  .src.on::before { content: "✓ "; color: var(--accent); }
+  .src.bad { border-color: var(--rec); }
+  #status .err { color: var(--rec); }
+  .day { color: var(--muted); font-size: 13px; font-weight: 600; text-transform: uppercase;
+         letter-spacing: .04em; margin: 22px 0 8px; }
+  .hit { display: flex; gap: 12px; align-items: flex-start; background: var(--card);
+         border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 8px;
+         cursor: pointer; }
+  .hit:hover { border-color: var(--accent); }
+  .hit.playing { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .play { flex: none; width: 32px; height: 32px; border-radius: 50%; border: none;
+          background: var(--accent); color: white; cursor: pointer; font-size: 12px; }
+  .time { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 2px; }
+  .empty { color: var(--muted); text-align: center; margin-top: 60px; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px;
+             font-size: 13px; color: var(--muted); }
+  .filters label { display: flex; align-items: center; gap: 6px; }
+  .filters select, .filters input, .filters button, .tlbar button, .more {
+    font: inherit; font-size: 13px; padding: 5px 9px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); }
+  .filters button, .tlbar button, .more { cursor: pointer; }
+  .filters button:hover, .tlbar button:hover, .more:hover { border-color: var(--accent); }
+  #custom[hidden] { display: none; }
+  .note { color: var(--muted); font-size: 13px; margin: 16px 0 0; }
+  .tlbar { display: flex; align-items: center; gap: 10px; margin: 18px 0 4px;
+           font-weight: 600; }
+  .tlbar span { flex: 1; }
+  .more { display: block; margin: 12px auto; }
+  .hit .body { flex: 1; min-width: 0; }
+  .ctx { border: none; background: none; color: var(--accent); font: inherit; font-size: 12px;
+         padding: 0; margin-left: 8px; cursor: pointer; }
+  .ctx:hover { text-decoration: underline; }
+  .hit.focus { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, var(--card)); }
+  footer { position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+           border-top: 1px solid var(--line); }
+  footer .wrap { display: flex; flex-direction: column; gap: 6px; }
+  #now { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden;
+         text-overflow: ellipsis; }
+  audio { width: 100%; height: 36px; }
+  #update { display: flex; align-items: center; gap: 12px; margin-top: 10px; padding: 9px 12px;
+            border: 1px solid var(--accent); border-radius: 10px; font-size: 13px;
+            background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+  #update[hidden] { display: none; }
+  #update div { flex: 1; min-width: 0; }
+  #update button { font: inherit; padding: 5px 12px; border: none; border-radius: 8px;
+                   background: var(--accent); color: var(--bg); cursor: pointer; white-space: nowrap; }
+  #update button:disabled { opacity: .6; cursor: default; }
+  #about { text-align: center; font-size: 12px; color: var(--muted); padding-top: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="top">
+      <h1>VoiceSearch</h1>
+      <div class="spacer"></div>
+      <div id="sources" hidden>Record:
+        <button class="src" data-kind="mic" title="Your microphone">Microphone</button>
+        <button class="src" data-kind="system" title="Everything your computer plays: the other side of calls, videos…">Computer audio</button>
+      </div>
+      <button id="rec" disabled title="Start or pause recording">
+        <span class="dot"></span><span id="reclabel">…</span>
+        <span class="meter"><div id="lvl"></div></span>
+      </button>
+    </div>
+    <div class="searchrow">
+      <input id="q" type="search" placeholder='Search what was said… (use "quotes" for exact phrases)' autofocus>
+      <select id="order" title="Sort results">
+        <option value="recent">Newest</option>
+        <option value="relevance">Best match</option>
+      </select>
+    </div>
+    <div class="filters">
+      <label>When
+        <select id="when" title="Only show speech from this period">
+          <option value="any">Any time</option>
+          <option value="today">Today</option>
+          <option value="yesterday">Yesterday</option>
+          <option value="7d">Last 7 days</option>
+          <option value="30d">Last 30 days</option>
+          <option value="custom">Custom…</option>
+        </select>
+      </label>
+      <span id="custom" hidden>
+        <input type="datetime-local" id="from" title="From"> to
+        <input type="datetime-local" id="to" title="To">
+      </span>
+      <div class="spacer"></div>
+      <label>Jump to <input type="datetime-local" id="jump" title="See everything said around this time"></label>
+      <button id="go">Go</button>
+    </div>
+    <div id="status"></div>
+    <div id="update" hidden><div id="updatetext"></div><button id="restart">Restart now</button></div>
+  </div>
+</header>
+
+<main class="wrap" id="results"></main>
+<div class="wrap" id="about" hidden><span id="version"></span><span id="checkwrap">
+  <button class="ctx" id="check">Check for updates</button></span> <span id="checkmsg"></span></div>
+
+<footer>
+  <div class="wrap">
+    <div id="now">Pick a result to play it.</div>
+    <audio id="player" controls preload="none"></audio>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const player = $("player");
+let playingSeg = null;
+
+function esc(s) {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function highlight(snippet) {
+  return esc(snippet).replace(/\[\[/g, "<mark>").replace(/\]\]/g, "</mark>");
+}
+function dayLabel(d) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const that = new Date(d); that.setHours(0, 0, 0, 0);
+  const diff = Math.round((today - that) / 86400000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return d.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric",
+                                           year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+}
+function fmtTime(d) { return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); }
+function fmtBytes(b) {
+  if (b < 1e6) return (b / 1e3).toFixed(0) + " KB";
+  if (b < 1e9) return (b / 1e6).toFixed(1) + " MB";
+  return (b / 1e9).toFixed(2) + " GB";
+}
+function fmtDur(s) {
+  if (s < 60) return Math.round(s) + " s";
+  if (s < 3600) return Math.round(s / 60) + " min";
+  return (s / 3600).toFixed(1) + " h";
+}
+
+// ---- search ---------------------------------------------------------------
+let searchTimer = null, searchSeq = 0;
+let mode = "search";          // "search" or "timeline"
+let tl = null;                // timeline state: {target, results, more_before, more_after}
+
+function toLocalInput(d) {    // Date -> value for <input type="datetime-local">
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fromLocalInput(v) { return v ? new Date(v).getTime() / 1000 : null; }
+
+function whenRange() {        // the "When" filter as unix seconds {since, until}
+  const startOfDay = (offsetDays) => {
+    const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - offsetDays);
+    return d.getTime() / 1000;
+  };
+  const now = Date.now() / 1000;
+  switch ($("when").value) {
+    case "today": return { since: startOfDay(0), until: null };
+    case "yesterday": return { since: startOfDay(1), until: startOfDay(0) };
+    case "7d": return { since: now - 7 * 86400, until: null };
+    case "30d": return { since: now - 30 * 86400, until: null };
+    case "custom": return { since: fromLocalInput($("from").value), until: fromLocalInput($("to").value) };
+    default: return { since: null, until: null };
+  }
+}
+
+async function runSearch() {
+  mode = "search";
+  const q = $("q").value.trim();
+  const { since, until } = whenRange();
+  const params = new URLSearchParams({ q, order: $("order").value });
+  if (since != null) params.set("since", since);
+  if (until != null) params.set("until", until);
+  const seq = ++searchSeq;
+  const { results, limit } = await (await fetch(`/api/search?${params}`)).json();
+  if (seq !== searchSeq || mode !== "search") return;  // something newer took over
+  renderSearch(results, q, limit, since != null || until != null);
+}
+
+function rowHtml(r, { when, snippet, focus = false, context = true }) {
+  const d = new Date(r.spoken_at * 1000);
+  const label = `${dayLabel(d)}, ${fmtTime(d)}`;
+  return `<div class="hit${r.segment_id === playingSeg ? " playing" : ""}${focus ? " focus" : ""}"
+       data-seg="${r.segment_id}" data-chunk="${r.chunk_id}" data-from="${r.play_from}"
+       data-at="${r.segment_at}" data-label="${esc(label)}" data-text="${esc(r.text)}">
+    <button class="play" aria-label="Play">▶</button>
+    <div class="body"><div class="time">${when}${context ?
+      '<button class="ctx" title="See what was said before and after">Show context</button>' : ""}</div>
+      <div>${snippet}</div></div>
+  </div>`;
+}
+
+function renderSearch(results, q, limit, filtered) {
+  const box = $("results");
+  if (!results.length) {
+    box.innerHTML = `<div class="empty">${
+      q ? `Nothing found for “${esc(q)}”${filtered ? " in that period" : ""}.` :
+      filtered ? "Nothing was recorded in that period." :
+      "Nothing transcribed yet. Start recording, or import a file from the command line."}</div>`;
+    return;
+  }
+  const byTime = $("order").value === "recent" || !q;
+  let html = "", lastDay = "";
+  for (const r of results) {
+    const d = new Date(r.spoken_at * 1000);
+    const day = dayLabel(d);
+    if (byTime && day !== lastDay) { html += `<div class="day">${day}</div>`; lastDay = day; }
+    html += rowHtml(r, { when: byTime ? fmtTime(d) : `${day}, ${fmtTime(d)}`,
+                         snippet: highlight(r.snippet) });
+  }
+  if (results.length >= limit) {
+    html += `<p class="note">Showing the ${byTime ? "newest" : "best"} ${limit}. ` +
+            `Use “When” to narrow it down and see older ones.</p>`;
+  }
+  box.innerHTML = html;
+}
+
+// ---- timeline (jump to a time) ---------------------------------------------
+async function openTimeline(target) {
+  mode = "timeline";
+  ++searchSeq;
+  const data = await (await fetch(`/api/timeline?around=${target}`)).json();
+  if (mode !== "timeline") return;
+  tl = { target, ...data };
+  renderTimeline(true);
+}
+
+async function loadMore(direction) {
+  const edge = direction === "before" ? tl.results[0] : tl.results[tl.results.length - 1];
+  const data = await (await fetch(`/api/timeline?${direction}=${edge.segment_at}`)).json();
+  if (mode !== "timeline") return;
+  if (direction === "before") {
+    const oldHeight = document.body.scrollHeight;
+    tl.results = [...data.results, ...tl.results];
+    tl.more_before = data.more_before;
+    renderTimeline(false);
+    window.scrollBy(0, document.body.scrollHeight - oldHeight);  // keep your place
+  } else {
+    tl.results = [...tl.results, ...data.results];
+    tl.more_after = data.more_after;
+    renderTimeline(false);
+  }
+}
+
+function renderTimeline(scrollToFocus) {
+  const target = new Date(tl.target * 1000);
+  const targetLabel = `${dayLabel(target)}, ${fmtTime(target)}`;
+  let html = `<div class="tlbar"><span>Everything said around ${esc(targetLabel)}</span>
+              <button id="back">Back to search</button></div>`;
+  if (!tl.results.length) {
+    $("results").innerHTML = html + '<div class="empty">Nothing has been transcribed yet.</div>';
+    return;
+  }
+  const focus = tl.results.find((r) => r.segment_id === tl.focus_id);
+  if (focus && Math.abs(focus.segment_at - tl.target) > 600) {
+    const f = new Date(focus.segment_at * 1000);
+    html += `<p class="note">Nothing was recorded at ${esc(fmtTime(target))}. ` +
+            `The closest speech is from ${esc(dayLabel(f) + ", " + fmtTime(f))}.</p>`;
+  }
+  if (tl.more_before) html += '<button class="more" data-dir="before">Show earlier</button>';
+  let lastDay = "";
+  for (const r of tl.results) {
+    const d = new Date(r.segment_at * 1000);
+    const day = dayLabel(d);
+    if (day !== lastDay) { html += `<div class="day">${day}</div>`; lastDay = day; }
+    const when = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" });
+    html += rowHtml(r, { when, snippet: esc(r.text), focus: r.segment_id === tl.focus_id, context: false });
+  }
+  if (tl.more_after) html += '<button class="more" data-dir="after">Show later</button>';
+  $("results").innerHTML = html;
+  if (scrollToFocus) {
+    const el = document.querySelector(".hit.focus");
+    if (el) el.scrollIntoView({ block: "center" });
+  }
+}
+
+function backToSearch() {
+  tl = null;
+  window.scrollTo(0, 0);
+  runSearch();
+}
+
+// ---- clicks -------------------------------------------------------------------
+$("results").addEventListener("click", (e) => {
+  if (e.target.closest("#back")) return backToSearch();
+  const more = e.target.closest(".more");
+  if (more) return loadMore(more.dataset.dir);
+  const hit = e.target.closest(".hit");
+  if (!hit) return;
+  if (e.target.closest(".ctx")) {
+    $("jump").value = toLocalInput(new Date(+hit.dataset.at * 1000));
+    return openTimeline(+hit.dataset.at);
+  }
+  play(+hit.dataset.chunk, +hit.dataset.from, +hit.dataset.seg, hit.dataset.label, hit.dataset.text);
+});
+function play(chunkId, from, segId, label, text) {
+  const src = `/audio/${chunkId}`;
+  const start = Math.max(0, from - 2);  // a couple of seconds of lead-in for context
+  const go = () => { player.currentTime = start; player.play(); };
+  if (!player.src.endsWith(src)) {
+    player.src = src;
+    player.addEventListener("loadedmetadata", go, { once: true });
+    player.load();
+  } else go();
+  playingSeg = segId;
+  document.querySelectorAll(".hit").forEach((h) => h.classList.toggle("playing", +h.dataset.seg === segId));
+  $("now").textContent = `${label} — ${text}`;
+}
+$("q").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(runSearch, 200); });
+$("order").addEventListener("change", runSearch);
+$("when").addEventListener("change", () => {
+  const custom = $("when").value === "custom";
+  $("custom").hidden = !custom;
+  if (custom && !$("from").value) {  // start with "the last 24 hours" as an editable example
+    $("from").value = toLocalInput(new Date(Date.now() - 86400000));
+    $("to").value = toLocalInput(new Date());
+  }
+  runSearch();
+});
+$("from").addEventListener("change", runSearch);
+$("to").addEventListener("change", runSearch);
+function jump() {
+  const t = fromLocalInput($("jump").value);
+  if (t == null) { $("jump").focus(); return; }
+  openTimeline(t);
+}
+$("go").addEventListener("click", jump);
+$("jump").addEventListener("keydown", (e) => { if (e.key === "Enter") jump(); });
+$("jump").addEventListener("focus", () => { if (!$("jump").value) $("jump").value = toLocalInput(new Date()); });
+
+// ---- recording + status ---------------------------------------------------
+let lastWords = -1;
+let shownVersion = null, restarting = false;
+function showUpdate(u) {
+  if (shownVersion && shownVersion !== u.version) return location.reload();  // just updated
+  shownVersion = u.version;
+  $("about").hidden = false;
+  $("version").textContent = `VoiceSearch ${u.version}`;
+  $("checkwrap").hidden = !u.enabled;
+  const ready = u.state === "ready", rebuild = u.state === "needs_rebuild";
+  $("update").hidden = !(ready || rebuild);
+  $("restart").hidden = !ready;
+  if (restarting) return;
+  const notes = u.notes ? ` ${u.notes}` : "";
+  if (ready) $("updatetext").textContent = `Version ${u.new_version} is ready.${notes}`;
+  if (rebuild) $("updatetext").innerHTML =
+    `Version ${esc(u.new_version)} is a bigger update that can't install itself.${esc(notes)} ` +
+    `<a href="${esc(u.download_page)}" target="_blank" rel="noopener">Download it here</a>.`;
+}
+$("restart").addEventListener("click", async () => {
+  restarting = true;
+  $("restart").disabled = true;
+  $("updatetext").textContent = "Restarting… the new version opens in a few seconds.";
+  const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" },
+                                         body: JSON.stringify({ action: "restart" }) });
+  if (!r.ok) { restarting = false; $("restart").disabled = false; }
+});
+$("check").addEventListener("click", async () => {
+  $("check").disabled = true;
+  $("checkmsg").textContent = "Checking…";
+  try {
+    const r = await fetch("/api/update", { method: "POST", headers: { "Content-Type": "application/json" },
+                                           body: JSON.stringify({ action: "check" }) });
+    const u = await r.json();
+    $("checkmsg").textContent = u.message || (u.state === "current" ? "You have the newest version." : "");
+    showUpdate(u);
+  } catch { $("checkmsg").textContent = "Couldn't check right now."; }
+  $("check").disabled = false;
+});
+
+async function poll() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    const btn = $("rec");
+    btn.disabled = !s.mic_available;
+    btn.classList.toggle("on", s.recording);
+    btn.classList.toggle("speaking", s.speaking);
+    if (s.sources) {
+      $("sources").hidden = false;
+      const detail = Object.fromEntries((s.sources.detail || []).map((d) => [d.kind, d]));
+      document.querySelectorAll(".src").forEach((b) => {
+        const k = b.dataset.kind;
+        b.classList.toggle("on", !!s.sources[k]);
+        b.classList.toggle("bad", !!(detail[k] && detail[k].error));
+        b.title = (detail[k] && detail[k].error) || b.title;
+      });
+    }
+    $("reclabel").textContent = !s.mic_available ? "No mic" : s.recording ? (s.speaking ? "Hearing speech" : "Listening") : "Paused";
+    $("lvl").style.width = s.recording ? Math.max(0, Math.min(100, (s.level + 60) * 1.8)) + "%" : "0";
+
+    const st = s.stats;
+    let line = `${fmtDur(st.seconds)} of speech stored in ${fmtBytes(st.bytes)} · ${st.words.toLocaleString()} words indexed`;
+    if (s.worker_state === "loading model") line += " · downloading the speech model (first run only, ~140 MB)…";
+    else if (st.waiting) line += ` · transcribing ${st.waiting} clip${st.waiting > 1 ? "s" : ""}…`;
+    const err = s.recorder_error || (st.errors ? `${st.errors} clip(s) failed to transcribe: ${s.transcribe_error || ""}` : "");
+    $("status").innerHTML = esc(line) + (err ? ` · <span class="err">${esc(err)}</span>` : "");
+
+    if (s.update) showUpdate(s.update);
+
+    if (st.words !== lastWords) {  // new transcripts arrived
+      lastWords = st.words;
+      if (mode === "search") runSearch();
+    }
+  } catch { $("status").innerHTML = '<span class="err">Lost connection to the app.</span>'; }
+}
+$("rec").addEventListener("click", async () => {
+  const on = !$("rec").classList.contains("on");
+  const r = await fetch("/api/recording", { method: "POST", headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({ on }) });
+  if (!r.ok) alert((await r.json()).error || "Could not change recording");
+  poll();
+});
+document.querySelectorAll(".src").forEach((b) => b.addEventListener("click", async () => {
+  const body = { [b.dataset.kind]: !b.classList.contains("on") };
+  const r = await fetch("/api/sources", { method: "POST", headers: { "Content-Type": "application/json" },
+                                          body: JSON.stringify(body) });
+  if (!r.ok) alert((await r.json()).error || "Could not change that");
+  poll();
+}));
+setInterval(poll, 1000);
+poll();
+</script>
+</body>
+</html>
